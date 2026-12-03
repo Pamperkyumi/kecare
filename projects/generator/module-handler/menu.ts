@@ -3,6 +3,7 @@ import { Glob, write } from "bun";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { existsSync, mkdirSync } from "node:fs";
+import { useProductRegistry } from "../utils/product-registry.ts";
 
 async function createMenuModuleHandler(context: KecareContext) {
     const modulePath = join(context.projectPath, '.kecare', 'menus');
@@ -30,12 +31,12 @@ async function createMenuModuleHandler(context: KecareContext) {
                     continue;
                 }
 
-                const resolvedNavItems = await Promise.all(
-                    (navItemsUnknown as NavItem[]).map((item) => hashNavItemLink(item))
-                );
+                const resolvedNavItems = await hashNavItemsLinks(navItemsUnknown as NavItem[]);
 
                 const content = renderGeneratedMenuTs(resolvedNavItems);
                 await write(absGenerated, content);
+                // 登记生成的菜单文件，确保 clean 命令可一并清理
+                useProductRegistry(context).register(absGenerated);
                 console.log(`[menu] 已生成 ${absGenerated}`);
             }
         },

@@ -1,17 +1,18 @@
 import { Glob, YAML } from "bun";
 import type { ArticleVariant, FrontMatter, KecareContext } from "kecare";
 import { marked } from 'marked';
-import { tabsExtension, resetTabsTokenUid } from './markedrenderer/tabs-marked';
+import { tabsExtension, resetTabsTokenUid } from './markedrenderer/tabs-marked.ts';
 import markedKatex from 'marked-katex-extension';
-import type { InputDriverChunk } from "../__ROOT__";
+import type { InputDriverChunk } from "../__ROOT__.ts";
 import { basename, join } from 'path';
-import { parseFrontMatter } from "../../utils/parse-front-matter";
-import { extraDescFromHtml } from "../../utils/extra-desc-from-html";
-import { useKecareConfig } from "../../utils/kecare-config";
-import { translator } from "./translator/translator";
+import { parseFrontMatter } from "../../utils/parse-front-matter.ts";
+import { extraDescFromHtml } from "../../utils/extra-desc-from-html.ts";
+import { useKecareConfig } from "../../utils/kecare-config.ts";
+import { translator } from "./translator/translator.ts";
 import GithubSlugger from 'github-slugger';
 import { parseDateString } from "kecare";
-import { useThemeConfig } from "../../utils/theme-config";
+import { useThemeConfig } from "../../utils/theme-config.ts";
+import { resolveProductPath, toPortableProductPath } from "../../utils/product-registry.ts";
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 
@@ -34,7 +35,7 @@ export type MarkdownCacheManifest = {
 // 用此标志保证整个进程只注册一次，避免内存增长与重复 tokenizer 分支。
 let markedInitialized = false;
 
-export async function loadMarkdownCache(cachePath: string): Promise<MarkdownCacheManifest> {
+export async function loadMarkdownCache(cachePath: string, projectPath?: string): Promise<MarkdownCacheManifest> {
     // 读取并解析缓存文件，不存在或损坏时视作空缓存
     let rawManifest: unknown;
     try {
@@ -61,6 +62,25 @@ export async function loadMarkdownCache(cachePath: string): Promise<MarkdownCach
     }
 
     if (manifest.version !== 2) return { version: 2, articles: {} };
+
+    // 若提供了 projectPath，将缓存中的相对路径（或跨机器旧版绝对路径）还原为当前机器绝对路径
+    if (projectPath) {
+        for (const key of Object.keys(manifest.articles)) {
+            const entry = manifest.articles[key];
+            if (!entry || !Array.isArray(entry.variants)) continue;
+            for (const variant of entry.variants) {
+                if (!Array.isArray(variant.__REAL_FS_PATHS__)) continue;
+                const resolvedPaths: string[] = [];
+                for (const storedPath of variant.__REAL_FS_PATHS__) {
+                    if (typeof storedPath === 'string' && storedPath.length > 0) {
+                        resolvedPaths.push(resolveProductPath(projectPath, storedPath));
+                    }
+                }
+                variant.__REAL_FS_PATHS__ = resolvedPaths;
+            }
+        }
+    }
+
     return manifest as MarkdownCacheManifest;
 }
 
@@ -69,6 +89,38 @@ function normalizeProductPaths(value: unknown): string[] {
     if (typeof value === 'string' && value.length > 0) return [value];
     if (Array.isArray(value)) return value.filter((item) => typeof item === 'string' && item.length > 0);
     return [];
+}
+
+// 序列化 manifest 时将 __REAL_FS_PATHS__ 转为相对于 projectPath 的可移植路径，不修改内存中的绝对路径
+function serializePortableManifest(manifest: MarkdownCacheManifest, projectPath: string): MarkdownCacheManifest {
+    const portableArticles: Record<string, MarkdownCacheEntry> = {};
+    for (const key of Object.keys(manifest.articles)) {
+        const entry = manifest.articles[key];
+        if (!entry) continue;
+        const portableVariants: ArticleVariant[] = [];
+        for (const variant of entry.variants) {
+            if (!Array.isArray(variant.__REAL_FS_PATHS__)) {
+                portableVariants.push(variant);
+                continue;
+            }
+            const portablePaths: string[] = [];
+            for (const fsPath of variant.__REAL_FS_PATHS__) {
+                portablePaths.push(toPortableProductPath(projectPath, fsPath));
+            }
+            portableVariants.push({
+                ...variant,
+                __REAL_FS_PATHS__: portablePaths,
+            });
+        }
+        portableArticles[key] = {
+            contentHash: entry.contentHash,
+            variants: portableVariants,
+        };
+    }
+    return {
+        version: manifest.version,
+        articles: portableArticles,
+    };
 }
 
 export async function markdownInputDriver(context: KecareContext, chunks: Array<InputDriverChunk>): Promise<void> {
@@ -94,24 +146,29 @@ export async function markdownInputDriver(context: KecareContext, chunks: Array<
     };
 
     const articlePath = join(context.projectPath, '.kecare', 'articles');
-    const glob = new Glob(`${articlePath}/**/*.{md,mdx,markdown}`);
+    const glob = new Glob('**/*.{md,mdx,markdown}');
     const cachePath = join(context.projectPath, '.kecare', 'cache', 'markdown-manifest.json');
-    const manifest = await loadMarkdownCache(cachePath);
+    const manifest = await loadMarkdownCache(cachePath, context.projectPath);
     let cacheSaveQueue = Promise.resolve();
     const saveManifest = async () => {
         cacheSaveQueue = cacheSaveQueue.then(async () => {
             await mkdir(join(context.projectPath, '.kecare', 'cache'), { recursive: true });
-            await writeFile(cachePath, JSON.stringify(manifest, null, 2), 'utf-8');
+            const portableManifest = serializePortableManifest(manifest, context.projectPath);
+            await writeFile(cachePath, JSON.stringify(portableManifest, null, 2), 'utf-8');
         });
         await cacheSaveQueue;
     };
 
-    // 处理每篇文章和它的翻译
-    for await (const fsPath of glob.scan(".")) chunks.push(async (emitArticleHandle) => {
-        const relativePath = fsPath.replace(articlePath, ''); // 相对路径
+    // 处理每篇文章和它的翻译（使用 cwd 扫描并统一转为 POSIX 相对路径，保证跨系统 URL hash 与缓存键一致）
+    for await (const rel of glob.scan({ cwd: articlePath, onlyFiles: true })) chunks.push(async (emitArticleHandle) => {
+        const fsPath = join(articlePath, rel);
+        const normalizedRel = rel.replace(/\\/g, '/');
+        const relativePath = normalizedRel.startsWith('/') ? normalizedRel : `/${normalizedRel}`;
         const file = Bun.file(fsPath);
         const rawContent = await file.text();
-        const contentHash = Bun.hash.xxHash3(rawContent, 5678n).toString(16);
+        // 统一换行符为 LF 后计算内容哈希，避免 Windows git autocrlf 导致缓存全部失效
+        const normalizedContent = rawContent.replace(/\r\n/g, '\n');
+        const contentHash = Bun.hash.xxHash3(normalizedContent, 5678n).toString(16);
         const cached = manifest.articles[relativePath];
         if (
             cached?.contentHash === contentHash
@@ -125,16 +182,24 @@ export async function markdownInputDriver(context: KecareContext, chunks: Array<
             let needRegenerate = false;
             for (const cachedArticle of cached.variants) {
                 const realFsPaths = cachedArticle.__REAL_FS_PATHS__;
-                if (!Array.isArray(realFsPaths) || realFsPaths.length === 0 || realFsPaths.some((fsPath) => !existsSync(fsPath))) {
+                if (!Array.isArray(realFsPaths) || realFsPaths.length === 0 || realFsPaths.some((p) => !existsSync(p))) {
                     needRegenerate = true;
                     break;
                 }
             }
             for (const cachedArticle of cached.variants) {
-                await emitArticleHandle(context, {
+                const variantCopy: ArticleVariant = {
                     ...cachedArticle,
                     __SKIP_ARTICLE_GENERATOR__: !needRegenerate,
-                });
+                };
+                await emitArticleHandle(context, variantCopy);
+                if (needRegenerate && Array.isArray(variantCopy.__REAL_FS_PATHS__)) {
+                    cachedArticle.__REAL_FS_PATHS__ = variantCopy.__REAL_FS_PATHS__;
+                    cachedArticle.__REAL_RELATIVE_PATHS__ = variantCopy.__REAL_RELATIVE_PATHS__;
+                }
+            }
+            if (needRegenerate) {
+                await saveManifest();
             }
             return;
         }

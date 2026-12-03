@@ -144,15 +144,16 @@ export async function executeDevCommand(params: Params) {
  */
 async function pruneOrphans(projectPath: string) {
     const cachePath = join(projectPath, '.kecare', 'cache', 'markdown-manifest.json');
-    const manifest = await loadMarkdownCache(cachePath);
+    const manifest = await loadMarkdownCache(cachePath, projectPath);
 
     const articlePath = join(projectPath, '.kecare', 'articles');
-    const glob = new Glob(`${articlePath}/**/*.{md,mdx,markdown}`);
+    const glob = new Glob('**/*.{md,mdx,markdown}');
 
-    // 收集当前实际存在的文章 relativePath 集合
+    // 收集当前实际存在的文章 relativePath 集合（统一转为 POSIX 分隔符，与 markdown-driver 一致）
     const currentPaths = new Set<string>();
-    for await (const fsPath of glob.scan('.')) {
-        currentPaths.add(fsPath.replace(articlePath, ''));
+    for await (const rel of glob.scan({ cwd: articlePath, onlyFiles: true })) {
+        const normalizedRel = rel.replace(/\\/g, '/');
+        currentPaths.add(normalizedRel.startsWith('/') ? normalizedRel : `/${normalizedRel}`);
     }
 
     let changed = false;
