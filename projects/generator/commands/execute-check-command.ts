@@ -55,6 +55,7 @@ const dummyArticle: ArticleVariant = {
         sticky: 0,
         author: undefined,
         hidden: false,
+        type: '',
     } satisfies FrontMatter,
 };
 
