@@ -47,6 +47,8 @@ bun run ./projects/generator/index.ts check projects/theme
 bun run clean
 ```
 
+> **Note:** Cached articles in `projects/theme` build without an API key. To translate new/edited articles or pass `kecare check` config validation, set `KECARE_LLM_API_KEY` (or `API_KEY`) in a root `.env` file or your environment.
+
 Unit tests: `bunx vitest run --config projects/generator/vitest.config.ts`.
 
 Requirements: Bun >= 1.2, Node.js >= 20 (for the Nuxt theme).

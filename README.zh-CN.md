@@ -47,6 +47,8 @@ bun run ./projects/generator/index.ts check projects/theme
 bun run clean
 ```
 
+> **提示：** `projects/theme` 已内置翻译缓存，未改动文章时无需密钥即可直接执行 `bun run gen`。若需翻译新增/修改的文章或通过 `kecare check` 的配置校验，请在根目录 `.env` 或环境变量中配置 `KECARE_LLM_API_KEY`（兼容 `API_KEY`）。
+
 单元测试：`bunx vitest run --config projects/generator/vitest.config.ts`。
 
 环境要求：Bun >= 1.2，Node.js >= 20（Nuxt 主题开发用）。

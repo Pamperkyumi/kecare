@@ -117,23 +117,24 @@ const commandOrder = ['gen', 'dev', 'init', 'clean', 'check', 'version', 'help']
 /**
  * 打印帮助信息。无参数时打印全局帮助，有参数时打印指定命令的详细帮助。
  */
-export function printHelp(commandName?: string): void {
+export async function printHelp(commandName?: string): Promise<void> {
     if (commandName && commandName !== 'index') {
         const meta = commandsMeta[commandName];
         if (!meta) {
             console.log(`\n  未知命令: ${commandName}\n`);
-            printGlobalHelp();
+            await printGlobalHelp();
             return;
         }
         printCommandHelp(meta);
         return;
     }
-    printGlobalHelp();
+    await printGlobalHelp();
 }
 
-function printGlobalHelp(): void {
+async function printGlobalHelp(): Promise<void> {
     console.log('');
-    renderFilled('kecare', {
+    // 等待 Ink 渲染完成并卸载后再执行后续 console.log，避免控制台拦截导致 ASCII Logo 被重复重绘刷屏
+    await renderFilled('kecare', {
         palette: 'ocean',
         letterSpacing: 1
     });

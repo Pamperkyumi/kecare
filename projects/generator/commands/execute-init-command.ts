@@ -1,7 +1,7 @@
 import { type Params } from './__ROOT__.ts';
 import consola from 'consola';
 import { resolve } from 'node:path';
-import { existsSync, mkdirSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { cli } from '../utils/cli.ts';
 import { execSync } from 'node:child_process';
 

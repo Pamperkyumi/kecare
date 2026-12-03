@@ -1,6 +1,7 @@
 import type { KecareContext, ModuleListTS } from "kecare";
 import { Glob, write } from "bun";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { useProductRegistry } from "../utils/product-registry.ts";
 import { useArticleCollector } from "./article-collector.ts";
 
@@ -15,10 +16,12 @@ import { useArticleCollector } from "./article-collector.ts";
 async function createListModuleHandler(context: KecareContext) {
     // 开始：这里的代码，在初始化的时候就会被执行，只执行一次
     const modulePath = join(context.projectPath, '.kecare');
-    const glob = new Glob(`${modulePath}/**/*.{list.ts}`);
+    const glob = new Glob('**/*.list.ts');
 
     const modules: Array<Promise<ModuleListTS>> = [];
-    for await (const file of glob.scan(".")) modules.push(await import(file));
+    for await (const rel of glob.scan({ cwd: modulePath, onlyFiles: true })) {
+        modules.push(await import(pathToFileURL(join(modulePath, rel)).href));
+    }
     // 结束：这里的代码，在初始化的时候就会被执行，只执行一次
 
     const module = {

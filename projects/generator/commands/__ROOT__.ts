@@ -29,15 +29,15 @@ async function __executeCommands(params: Params) {
     else if (params.command === 'check') await executeCheckCommand(params);
     else if (params.command === 'help') {
         // help 命令：kecare help [command]
-        printHelp(params.commands[0]);
+        await printHelp(params.commands[0]);
     }
     else if (params.command === 'index') {
         // 无参数运行，打印全局帮助
-        printHelp();
+        await printHelp();
     }
     else {
         // 未知命令，打印帮助并以非零码退出
-        printHelp(params.command);
+        await printHelp(params.command);
         process.exit(1);
     }
 
@@ -83,7 +83,7 @@ export async function executeCommands() {
 
     // 检测 --help / -h 标志：显示对应命令的帮助后退出
     if (params.options['help'] || params.options['h']) {
-        printHelp(params.command === 'index' ? undefined : params.command);
+        await printHelp(params.command === 'index' ? undefined : params.command);
         process.exit(0);
     }
 

@@ -1,6 +1,7 @@
 import { Glob, write } from "bun";
 import type { KecareContext, ModuleArchiveTS } from "kecare";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { useProductRegistry } from "../utils/product-registry.ts";
 import { useArticleCollector } from "./article-collector.ts";
 
@@ -10,12 +11,14 @@ import { useArticleCollector } from "./article-collector.ts";
  * 文章数据不再在 handle 阶段平行收集，finish 时统一从 article-collector 派生
  */
 async function createArchivesModuleHandler(context: KecareContext) {
-    const modulePath = join(context.projectPath, '.kecare')
-    const glob = new Glob(`${modulePath}/**/*.{archives.ts}`)
+    const modulePath = join(context.projectPath, '.kecare');
+    const glob = new Glob('**/*.archives.ts');
 
-    const modules: Array<Promise<ModuleArchiveTS>> = []
+    const modules: Array<Promise<ModuleArchiveTS>> = [];
 
-    for await (const file of glob.scan(".")) modules.push(await import(file))
+    for await (const rel of glob.scan({ cwd: modulePath, onlyFiles: true })) {
+        modules.push(await import(pathToFileURL(join(modulePath, rel)).href));
+    }
 
     const module = {
         async finish(context: KecareContext) {

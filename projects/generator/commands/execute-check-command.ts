@@ -55,6 +55,7 @@ const dummyArticle: ArticleVariant = {
         sticky: 0,
         author: undefined,
         hidden: false,
+        type: '',
     } satisfies FrontMatter,
 };
 
@@ -285,7 +286,7 @@ export async function executeCheckCommand(params: Params) {
         try {
             mod = await import(pathToFileURL(configPath).href);
         } catch (error) {
-            problems.push(`✗ [config] kecare.config.ts: 模块加载失败 - ${error instanceof Error ? error.message : String(error)}`);
+            problems.push(`✗ [config] .kecare/kecare.config.ts: 模块加载失败 - ${error instanceof Error ? error.message : String(error)}`);
             mod = undefined;
         }
 
@@ -295,27 +296,27 @@ export async function executeCheckCommand(params: Params) {
                 try {
                     const config = await mod.kecareConfig(context);
                     if (config?.llm) {
-                        if (!config.llm.model) problems.push('✗ [config] kecare.config.ts: llm.model 不能为空');
-                        if (!config.llm.apiKey) problems.push('✗ [config] kecare.config.ts: llm.apiKey 不能为空，翻译文章时生成会中断');
-                        if (!config.llm.apiBaseUrl) problems.push('✗ [config] kecare.config.ts: llm.apiBaseUrl 不能为空');
+                        if (!config.llm.model) problems.push('✗ [config] .kecare/kecare.config.ts: llm.model 不能为空');
+                        if (!config.llm.apiKey) problems.push('✗ [config] .kecare/kecare.config.ts: llm.apiKey 不能为空，翻译文章时生成会中断（可通过 KECARE_LLM_API_KEY 或 API_KEY 环境变量配置）');
+                        if (!config.llm.apiBaseUrl) problems.push('✗ [config] .kecare/kecare.config.ts: llm.apiBaseUrl 不能为空');
                         if (config.llm.provider !== undefined && !['OpenAI', 'Anthropic'].includes(config.llm.provider)) {
-                            problems.push(`✗ [config] kecare.config.ts: llm.provider "${String(config.llm.provider)}" 不受支持（仅 OpenAI / Anthropic）`);
+                            problems.push(`✗ [config] .kecare/kecare.config.ts: llm.provider "${String(config.llm.provider)}" 不受支持（仅 OpenAI / Anthropic）`);
                         }
                     }
                 } catch (error) {
-                    problems.push(`✗ [config] kecare.config.ts: kecareConfig() 执行失败 - ${error instanceof Error ? error.message : String(error)}`);
+                    problems.push(`✗ [config] .kecare/kecare.config.ts: kecareConfig() 执行失败 - ${error instanceof Error ? error.message : String(error)}`);
                 }
             }
 
-            // ThemeConfig：随机封面依赖 ImageUrl 非空数组（与 theme-config.ts 的校验一致）
-            if (typeof mod.ThemeConfig === 'function') {
+            // themeConfig：随机封面依赖 imageUrl 非空数组（与 theme-config.ts 的校验一致）
+            if (typeof mod.themeConfig === 'function') {
                 try {
-                    const themeConfig = await mod.ThemeConfig();
-                    if (!Array.isArray(themeConfig?.ImageUrl) || themeConfig.ImageUrl.length === 0) {
-                        problems.push('✗ [config] kecare.config.ts: ThemeConfig.ImageUrl 不能为空');
+                    const themeConfig = await mod.themeConfig();
+                    if (!Array.isArray(themeConfig?.imageUrl) || themeConfig.imageUrl.length === 0) {
+                        problems.push('✗ [config] .kecare/kecare.config.ts: themeConfig.imageUrl 不能为空');
                     }
                 } catch (error) {
-                    problems.push(`✗ [config] kecare.config.ts: ThemeConfig() 执行失败 - ${error instanceof Error ? error.message : String(error)}`);
+                    problems.push(`✗ [config] .kecare/kecare.config.ts: themeConfig() 执行失败 - ${error instanceof Error ? error.message : String(error)}`);
                 }
             }
         }

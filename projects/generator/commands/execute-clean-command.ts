@@ -21,7 +21,7 @@ export async function executeCleanCommand(params: Params) {
     // 生成器无法预知，因此不能硬编码清理目录；
     // 从产物登记表与 markdown 缓存清单两处收集真实产物路径
     const registryFiles = await loadProductRegistryFiles(projectPath);
-    const manifest = await loadMarkdownCache(join(projectPath, '.kecare', 'cache', 'markdown-manifest.json'));
+    const manifest = await loadMarkdownCache(join(projectPath, '.kecare', 'cache', 'markdown-manifest.json'), projectPath);
     const manifestFiles: string[] = [];
     for (const key of Object.keys(manifest.articles)) {
         const entry = manifest.articles[key];
