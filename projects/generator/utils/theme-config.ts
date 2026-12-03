@@ -1,10 +1,12 @@
 import { join } from "path";
+import { pathToFileURL } from "node:url";
 import type { KecareContext, ThemeConfig } from "kecare";
 import { existsSync } from "fs";
 
 async function createThemeConfig(context: KecareContext) {
-    if (!existsSync(join(context.projectPath, '.kecare', 'kecare.config.ts'))) return {} as ThemeConfig;
-    const configModule = await import(join(context.projectPath, '.kecare', 'kecare.config.ts'));
+    const configPath = join(context.projectPath, '.kecare', 'kecare.config.ts');
+    if (!existsSync(configPath)) return {} as ThemeConfig;
+    const configModule = await import(pathToFileURL(configPath).href);
 
     // 校验配置文件
     if (configModule.themeConfig) {
